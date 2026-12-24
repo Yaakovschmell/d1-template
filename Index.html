@@ -1,751 +1,340 @@
-import { useState, useRef, useEffect } from "react"; 
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Quote follow-up texts</title>
+<meta name="description" content="Follow-up text generator for the sales team, built on our training scripts.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5efe3,#0d1f16);--ink:light-dark(#0d1a12,#f1ebdd);--soft:light-dark(#4a6353,#a9c2b2);--card:light-dark(#fffdf8,#153325);--line:light-dark(#d3c6ae,#35594a);--deep:#0d2b1e;--gold:#e8b96a;--sel:light-dark(#0d2b1e,#e8b96a);--onsel:light-dark(#fffdf8,#0d2b1e);--red:light-dark(#b23323,#ff9a8a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:40px}h2{font-size:22px}p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid #c9933a;outline-offset:2px}
+.wrap{max-width:1360px;margin:auto;padding:0 32px}[hidden]{display:none!important}
+@media(max-width:680px){.wrap{padding:0 16px}h1{font-size:32px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
 
-// ---------- helpers ----------
-const extractJSON = (raw) => {
-  const clean = raw.replace(/```json|```/g, "").trim();
-  const s = clean.indexOf("{"), e = clean.lastIndexOf("}");
-  if (s === -1 || e === -1) return null;
-  try { return JSON.parse(clean.slice(s, e + 1)); } catch { return null; }
-};
-const textFromResponse = (d) =>
-  (d.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n");
+<style>
+header{background:var(--deep);color:#f5efe3;padding:30px 0 0}header p{color:#c5d8cb;margin:8px 0 22px}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding-bottom:14px}
+nav button{border:0;background:none;color:#f5efe3;border-radius:8px;padding:8px 15px;font-weight:500}
+nav button:hover{background:#1a3d2b}nav button[aria-pressed=true]{background:var(--gold);color:#0d2b1e}
+</style>
+<style>
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+#mode{border:1px solid #6a8a74;background:none;border-radius:8px;padding:8px 16px;font-weight:500}#mode:hover{background:#1a3d2b}
+.simple .wrap{max-width:704px}.simple header{padding-bottom:4px}.simple main{grid-template-columns:minmax(0,1fr);gap:20px;padding-bottom:48px}
+.simple :is(nav,.full,.low,#pd,#srcbox){display:none!important}
+body:not(.simple) .easy{display:none}
+.simple .form{gap:18px}.simple .form section>h2{display:none}.simple #need>h2{display:block}
+.simple .out{position:static;max-height:none;overflow:visible;padding:0;border:0;background:none}
+.simple #gen{min-height:60px;font-size:20px}.simple .o:nth-child(n+2){display:none}
+.simple .o textarea{background:var(--card);font-size:19px;padding:18px 20px}.simple .o button{background:var(--sel);color:var(--onsel);border-color:var(--sel);font-size:17px;padding:10px 28px}
+</style>
+<header><div class="wrap"><div class="top"><h1>Quote follow-up texts</h1><button id="mode"></button></div><p id="intro"></p><nav id="list" aria-label="Situation"></nav></div></header>
 
-const resizeImage = (file, maxDim = 1000) =>
-  new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      let { width, height } = img;
-      if (width > maxDim || height > maxDim) {
-        const s = maxDim / Math.max(width, height);
-        width = Math.round(width * s); height = Math.round(height * s);
-      }
-      const c = document.createElement("canvas");
-      c.width = width; c.height = height;
-      c.getContext("2d").drawImage(img, 0, 0, width, height);
-      const d = c.toDataURL("image/jpeg", 0.8);
-      URL.revokeObjectURL(url);
-      resolve(d.split(",")[1]);
-    };
-    img.onerror = () => reject(new Error("image load failed"));
-    img.src = url;
-  });
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start;padding-top:28px!important}
+@media(max-width:940px){main{grid-template-columns:minmax(0,1fr)}}
+.form{display:grid;gap:26px}.form section>h2{margin-bottom:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:480px){.two{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-size:14px;font-weight:500}
+input[type=text],input[type=number],select,.say{display:block;width:100%;height:46px;margin-top:5px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:16px;font-weight:400}
+.say{height:96px;padding:10px 12px;resize:vertical}::placeholder{color:var(--soft);opacity:.85}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:400;background:var(--card)}
+.chips label:has(:checked){background:var(--sel);color:var(--onsel);border-color:var(--sel)}
+.chips input{accent-color:#c9933a;width:17px;height:17px;margin:0}
+.sub{font-size:14px;font-weight:500;margin:14px 0 7px}.hint{font-size:14px;color:var(--soft);margin-top:8px}
+.gap{margin-top:16px;display:grid;gap:8px}
+.gap div{display:grid;grid-template-columns:128px minmax(0,1fr) 78px;gap:10px;align-items:center;font-size:14px}
+.gap i{display:block;height:22px;border-radius:4px;background:var(--b);width:var(--w)}.gap b{text-align:right;font-weight:600}
+#gapsay{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:19px;line-height:1.3;margin-top:12px}
+</style>
+<main class="wrap">
+<div class="form">
+<section><h2>Who you're texting</h2><div class="two">
+<label>Customer's first name<input type="text" id="cust" autocomplete="off" placeholder="Maria"></label>
+<label>Salesperson's name<input type="text" id="rep" autocomplete="off" placeholder="Your name"></label>
+<label class="easy">What's going on?<select id="sit"></select></label>
+<label class="easy">Did they give an objection?<select id="objsel"></select></label>
+<label>What was quoted<select id="line"><option value="auto">Auto</option><option value="home and auto">Home and auto</option><option value="home">Home</option><option value="renters">Renters</option><option value="condo">Condo</option><option value="life">Life</option></select></label>
+<label class="full">Their current company<input type="text" id="carrier" autocomplete="off" placeholder="GEICO, Progressive..."></label>
+<label class="full">Agency (optional)<input type="text" id="agency" autocomplete="off" placeholder="Agency name"></label>
+<label id="srcbox">Where the lead came from<select id="src"><option value="">Not sure</option><option value="online">They requested a quote online</option><option value="old">We quoted them a while back</option></select></label>
+<label id="whybox">Reason to reach back out<select id="why2"></select></label>
+<label id="addbox">What to add<select id="add"><option value="home">Home</option><option value="auto">Auto</option><option value="renters">Renters</option></select></label>
+</div></section>
+<section id="need"><h2>What's missing</h2><div class="chips" id="items"></div><p class="hint">Follow agency rules on collecting birth dates and license numbers by text.</p></section>
+<section class="full"><h2>The objection they gave</h2><div id="objs"></div></section>
+<section id="pd"><h2>Property damage gap</h2><div class="two">
+<label>What they have now<select id="cur"><option value="0">Not sure yet</option><option value="15000">$15,000 (Maryland minimum)</option><option value="25000">$25,000</option><option value="50000">$50,000</option><option value="100000">$100,000</option></select></label>
+<label>What we quoted<select id="our"><option value="300000">$300,000</option><option value="250000">$250,000</option><option value="100000">$100,000</option></select></label></div>
+<div class="gap" id="bars"></div><p id="gapsay"></p>
+<div class="chips" style="margin-top:14px"><label><input type="checkbox" id="f150">We went over the F-150 example</label><label><input type="checkbox" id="allofit">They said insurance should cover all of it</label></div>
+<p class="sub">Also on the quote</p><div class="chips" id="extras"></div></section>
+<section class="full"><h2>Price and rapport</h2><div class="two">
+<label>They pay now, per month<input type="number" id="now" min="0" inputmode="decimal" placeholder="140"></label>
+<label>Our price, per month<input type="number" id="new" min="0" inputmode="decimal" placeholder="180"></label></div>
+<p class="hint" id="daily"></p>
+<p class="sub">What bugs them about their current company</p><div class="chips" id="pains"></div>
+<label style="margin-top:14px">Personal line to add (goes in word for word)<input type="text" id="details" autocomplete="off" placeholder="How was Ocean City?"></label></section>
+</section>
+</div>
 
-async function callClaude(body, timeoutMs = 90000) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new Error(`API ${res.status}: ${errText.slice(0, 160)}`);
-    }
-    return await res.json();
-  } finally { clearTimeout(t); }
-}
+<style>
+.out{position:sticky;top:20px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;max-height:calc(100vh - 40px);overflow-y:auto}
+@media(max-width:940px){.out{position:static;padding:16px;max-height:none}}
+.acts{display:flex;flex-wrap:wrap;gap:10px}.acts button,.o button{border-radius:10px;padding:8px 18px;font-weight:600;border:1px solid var(--line);background:none}
+#gen{background:#c9933a;border-color:#c9933a;color:#0d1a12;flex:1 1 200px;font-size:18px;min-height:54px}#gen:disabled{opacity:.6;cursor:wait}
+#styles{display:flex;flex-wrap:wrap;gap:7px}
+#styles button{border:1px solid var(--line);background:none;border-radius:22px;padding:0 14px;font-size:15px;font-weight:500}
+#styles button:hover{border-color:var(--ink)}#styles button[aria-pressed=true]{background:var(--sel);color:var(--onsel);border-color:var(--sel)}#styles button:disabled{opacity:.6;cursor:wait}
+#note{min-height:21px;margin:12px 0;font-size:14px;color:var(--soft)}#opts{display:grid;gap:14px}
+.o textarea{display:block;width:100%;min-height:104px;padding:14px 18px;border:0;border-radius:18px 18px 18px 4px;background:var(--bg);font-size:17px;line-height:1.5;resize:vertical;field-sizing:content}
+.o div{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:6px;font-size:14px;color:var(--soft)}.o button{color:var(--ink)}
+</style>
+<section class="out" aria-label="Your texts">
+<div class="acts"><button id="gen">Generate 3 texts</button><button id="back" class="full">Previous</button></div>
+<p class="sub full">Change the style</p><div id="styles" class="full"></div>
+<p id="note" role="status"></p><div id="opts"></div>
+<div class="chips full" style="margin-top:14px"><label><input type="checkbox" id="stop">Add "Reply STOP to opt out"</label></div>
+</section>
+</main>
 
-// ---------- lure illustrations ----------
-const LureArt = ({ type }) => {
-  const G = "#cfe84a", D = "#9fb3a9", B = "#ece8dc", R = "#d1704a";
-  const t = (type || "").toLowerCase();
-  const P = { width: "100%", height: "100%", viewBox: "0 0 120 80", fill: "none" };
-  if (t.includes("frog"))
-    return (<svg {...P}><ellipse cx="58" cy="40" rx="30" ry="16" fill={G}/><ellipse cx="58" cy="34" rx="30" ry="10" fill="#a9c22e"/><circle cx="42" cy="30" r="6" fill={B}/><circle cx="42" cy="30" r="2.5" fill="#15230a"/><circle cx="58" cy="27" r="6" fill={B}/><circle cx="58" cy="27" r="2.5" fill="#15230a"/><path d="M86 36 l18 -8 M86 40 l22 0 M86 44 l18 8" stroke={B} strokeWidth="2.5" strokeLinecap="round"/><path d="M30 46 q-8 8 -4 14" stroke="#a9c22e" strokeWidth="4" strokeLinecap="round"/></svg>);
-  if (t.includes("chatter") || t.includes("blade") || t.includes("vibrating"))
-    return (<svg {...P}><path d="M28 24 l14 16 -14 16 z" fill={B} stroke={D} strokeWidth="1.5"/><circle cx="50" cy="40" r="8" fill={R}/><circle cx="48" cy="38" r="2" fill={B}/><path d="M56 36 q24 -10 40 2 M56 40 q26 -2 42 8 M56 44 q22 8 36 16" stroke={G} strokeWidth="3" strokeLinecap="round"/><path d="M96 46 q8 4 4 12" stroke={D} strokeWidth="2.5" fill="none"/></svg>);
-  if (t.includes("spinner"))
-    return (<svg {...P}><path d="M40 52 q-2 -20 14 -24 q16 4 14 24" stroke={D} strokeWidth="2.5" fill="none"/><ellipse cx="68" cy="26" rx="7" ry="11" fill={B} transform="rotate(20 68 26)"/><circle cx="40" cy="54" r="7" fill={R}/><path d="M46 52 q20 -6 34 2 M46 56 q20 2 32 10" stroke={G} strokeWidth="3" strokeLinecap="round"/></svg>);
-  if (t.includes("swim") || t.includes("paddle"))
-    return (<svg {...P}><path d="M22 40 q28 -20 62 -6 q6 3 6 6 q0 3 -6 6 q-34 14 -62 -6 z" fill={G}/><circle cx="34" cy="37" r="3" fill="#15230a"/><path d="M90 40 q14 -10 12 -14 q-2 8 2 14 q-4 6 -2 14 q-2 -4 -12 -14" fill="#a9c22e"/><path d="M52 32 q4 8 0 16" stroke="#a9c22e" strokeWidth="2"/></svg>);
-  if (t.includes("fluke") || t.includes("jerk"))
-    return (<svg {...P}><path d="M20 42 q34 -16 66 -8 q10 2 14 -6 q0 10 -6 14 q-30 12 -74 4 z" fill={B}/><circle cx="32" cy="38" r="2.5" fill="#15230a"/><path d="M26 46 q10 -4 20 -2" stroke={D} strokeWidth="1.5"/></svg>);
-  if (t.includes("senko") || t.includes("stick"))
-    return (<svg {...P}><path d="M18 44 q30 -14 84 -8" stroke={G} strokeWidth="9" strokeLinecap="round"/><path d="M30 40 q6 2 12 1" stroke="#a9c22e" strokeWidth="2"/></svg>);
-  if (t.includes("worm") || t.includes("creature") || t.includes("craw"))
-    return (<svg {...P}><path d="M20 36 q20 -8 46 0 q14 4 20 -4 q8 -10 4 -18 q10 6 8 20 q-2 12 -18 12 q-30 4 -60 -2 z" fill={R}/><circle cx="30" cy="37" r="2.5" fill="#15230a"/></svg>);
-  if (t.includes("crank"))
-    return (<svg {...P}><ellipse cx="60" cy="36" rx="26" ry="15" fill={G}/><circle cx="44" cy="32" r="3.5" fill="#15230a"/><path d="M36 44 q-14 4 -18 16 q12 -2 20 -10" fill={B} opacity=".85"/><path d="M84 34 q8 -8 8 -12" stroke="#a9c22e" strokeWidth="3"/><path d="M58 48 v8 M74 44 v8" stroke={D} strokeWidth="2"/></svg>);
-  if (t.includes("jig"))
-    return (<svg {...P}><circle cx="42" cy="30" r="9" fill={R}/><circle cx="39" cy="27" r="2.5" fill={B}/><path d="M48 34 q18 4 28 20 M50 30 q22 0 34 12 M46 38 q12 10 16 24" stroke={G} strokeWidth="3.5" strokeLinecap="round"/></svg>);
-  if (t.includes("walk") || t.includes("spook") || t.includes("pencil"))
-    return (<svg {...P}><path d="M20 40 q40 -12 82 -2 q-4 8 -14 8 q-40 6 -68 -6 z" fill={B}/><circle cx="34" cy="38" r="3" fill="#15230a"/><path d="M40 52 q4 6 10 6 M70 50 q4 6 10 6" stroke={D} strokeWidth="2"/></svg>);
-  if (t.includes("buzz"))
-    return (<svg {...P}><path d="M46 20 l-12 12 M46 20 l12 12 M46 20 v-6" stroke={B} strokeWidth="4" strokeLinecap="round"/><path d="M46 32 q0 12 8 16" stroke={D} strokeWidth="2.5" fill="none"/><circle cx="58" cy="50" r="6" fill={R}/><path d="M64 48 q18 -4 30 4" stroke={G} strokeWidth="3" strokeLinecap="round"/></svg>);
-  if (t.includes("popper"))
-    return (<svg {...P}><path d="M34 30 q-8 10 0 20 q26 8 48 0 q6 -10 0 -20 q-22 -8 -48 0 z" fill={G}/><path d="M34 30 q-8 10 0 20 q-6 -10 0 -20" fill="#15230a" opacity=".5"/><circle cx="48" cy="34" r="3" fill="#15230a"/><path d="M24 26 q-4 -4 -2 -8 M22 40 q-6 0 -8 -2 M24 52 q-4 4 -2 8" stroke={B} strokeWidth="2" strokeLinecap="round"/></svg>);
-  if (t.includes("ned"))
-    return (<svg {...P}><circle cx="40" cy="44" r="8" fill={R}/><path d="M48 42 q26 -10 48 -4" stroke={G} strokeWidth="8" strokeLinecap="round"/></svg>);
-  return (<svg {...P}><path d="M62 14 v30 q0 16 -14 16 q-12 0 -12 -10" stroke={G} strokeWidth="4" fill="none" strokeLinecap="round"/><path d="M36 54 l-6 -8" stroke={G} strokeWidth="4" strokeLinecap="round"/></svg>);
-};
+<style>
+.low{background:var(--deep);color:#f5efe3;margin-top:40px;padding:34px 0 40px}
+.low .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}@media(max-width:940px){.low .wrap{grid-template-columns:minmax(0,1fr)}}
+.low h2{margin-bottom:12px}.low p{color:#c5d8cb}.low p+p{margin-top:10px}.low p b{color:var(--gold);font-weight:600}.low a{color:var(--gold)}
+#recent{display:grid;gap:8px;color:#c5d8cb}#recent button{text-align:left;border:1px solid #35594a;background:none;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.45}#recent button:hover{background:#1a3d2b}
+</style>
+<div class="low"><div class="wrap">
+<div><h2>From the training</h2><p><b id="cname"></b> <span id="coach"></span></p><p><b>The pattern:</b> agree with them first, bring it back to being properly covered, then ask one easy question.</p><p><a href="https://yaakovschmell.github.io/Training/">Open the training site</a></p><p>Check each text before you send it, and only text people who agreed to be contacted that way.</p></div>
+<div><h2>Recent texts</h2><div id="recent"></div></div>
+</div></div>
 
-// ---------- LURE SCHOOL (built-in, works instantly) ----------
-const SCHOOL = [
-  {
-    id: "frog", name: "Hollow Body Frog", type: "frog", diff: "Beginner+", best: "Late spring–fall • pads, grass mats, slop • the #1 snakehead bait",
-    what: "A soft hollow frog with a weedless double hook that rides over the thickest vegetation without snagging. When a fish eats it, the body collapses and exposes the hooks.",
-    gear: ["Rod: 7'3\" heavy, fast action", "Reel: baitcaster, 7.1:1 or faster", "Line: 50 lb braid straight to the frog — no leader", "Braid is mandatory: it cuts pads and doesn't stretch on the hookset"],
-    steps: [
-      "Cast PAST your target so the splash doesn't spook fish, then work it into the zone",
-      "Point rod tip down, give small rhythmic twitches with slack in the line — the frog should walk side to side",
-      "Stop it dead in every hole, pocket, and edge for a 3–5 second pause. Most bites come on the pause",
-      "When a fish blows up: DO NOT SET. Count 'one-one-thousand' until you feel weight pulling",
-      "Then set hard sideways and never stop reeling — drag the fish over the top of the cover",
-    ],
-    mistakes: ["Setting the hook on the splash instead of the weight — the #1 reason for missed frog fish", "Fishing it too fast and skipping pauses", "Using mono or fluoro — you'll lose fish in the pads", "Giving up after one blowup — throw right back at it"],
-    tips: ["Trim the legs back ½ inch for a sharper walking action", "Black frog on cloudy days, white or chartreuse belly in stained water", "If fish miss it twice, follow up with a fluke in the same spot"],
-  },
-  {
-    id: "chatterbait", name: "Chatterbait", type: "chatterbait", diff: "Beginner", best: "Year-round • stained/muddy water • grass edges and flats",
-    what: "A bladed jig that vibrates hard and flashes. Fish feel it before they see it, which makes it the best 'search bait' for dirty water — cover water fast to find fish.",
-    gear: ["Rod: 7' medium-heavy, moderate-fast", "Reel: baitcaster, 6.4:1–7:1", "Line: 15–17 lb fluorocarbon (or 40 lb braid in heavy grass)", "Always add a swimbait or craw trailer"],
-    steps: [
-      "Cast to the edge of grass, wood, or a mud line and let it sink 1–2 seconds",
-      "Reel steady, just fast enough to feel the blade thump-thump-thump in the rod tip",
-      "Every 5–6 cranks, snap the rod tip forward, then let it fall a beat — the 'hunt' triggers strikes",
-      "When it ticks grass, rip it free hard — that rip fires reaction bites",
-      "When you feel the thump stop or get heavy, reel down and sweep hard sideways",
-    ],
-    mistakes: ["Reeling too fast — you're pulling it away before fish commit", "No trailer — the bare bait looks thin and gets fewer bites", "Setting straight up instead of sweeping sideways", "Ignoring it in cold water — slow-rolled, it's a winter killer"],
-    tips: ["Green pumpkin in clear-ish water, black/blue in muddy, chartreuse/white when it looks like chocolate milk", "If the blade stops vibrating, the bait is fouled with grass — check it", "½ oz is the do-everything size"],
-  },
-  {
-    id: "swimbait", name: "Paddle-Tail Swimbait", type: "swimbait", diff: "Beginner", best: "Year-round • the easiest lure to fish 'right' • mimics real baitfish",
-    what: "A soft plastic fish with a paddle tail that kicks on a straight reel. There is no wrong retrieve, which makes it the best confidence bait for a beginner.",
-    gear: ["Rod: 7' medium or medium-heavy", "Line: 12–15 lb fluoro, or 30 lb braid + fluoro leader", "Rig on a weighted swimbait hook (weedless) or a ¼–⅜ oz jighead", "3.8–4.8 inch is the sweet spot"],
-    steps: [
-      "Cast past visible cover or bait activity and count it down — 1 second per foot of depth",
-      "Reel slow and steady. The tail does all the work. Slower is almost always better",
-      "Keep the bait just above where you think fish sit — they feed looking up",
-      "Every so often kill it for one second and let it drop — strikes come on the drop",
-      "Bites feel like a tick or sudden weight: reel down until the rod loads, then sweep",
-    ],
-    mistakes: ["Reeling too fast because 'nothing is happening'", "Fishing it too high over deep fish", "Twitching it constantly — this bait works on a straight retrieve", "Hook point buried too deep in the plastic on weedless rigs"],
-    tips: ["White or pearl around shad, green pumpkin around bluegill", "In muddy water go bigger and darker, not smaller", "For snakehead, wake it just under the surface along grass edges"],
-  },
-  {
-    id: "senko", name: "Senko (Stickbait)", type: "senko", diff: "Beginner", best: "The best 'they won't bite anything' bait • pressured or cold fish",
-    what: "A plain soft stick worm with zero action added by you. Rigged weightless, it shimmies as it falls, and the fall IS the presentation. Catches fish when nothing else will.",
-    gear: ["Rod: 7' medium, fast tip", "Line: 10–15 lb fluoro or braid + leader", "Wacky rig: O-ring in the middle, hook through the ring (easiest)", "Texas rig: weedless, for throwing into cover"],
-    steps: [
-      "Cast to a target — dock post, laydown, grass hole, seawall shade",
-      "Do nothing. Let it fall on slack line and watch where line enters the water",
-      "If the line jumps, ticks, or starts swimming sideways: reel down and sweep",
-      "After it hits bottom, wait 5 seconds, lift the rod to 11 o'clock, drop it, let it fall again",
-      "Two or three falls per cast, then reel in and hit the next target",
-    ],
-    mistakes: ["Working it — the bait fishes itself, twitching kills the action", "Not watching the line — 80% of bites happen on the fall and you never feel them", "Fishing it fast through open water like a moving bait", "Too-heavy line killing the fall in clear water"],
-    tips: ["Green pumpkin is the answer 90% of the time", "5-inch is standard; drop to 4-inch when fish are picky", "Count the fall: if it stops early, a fish has it"],
-  },
-  {
-    id: "texas_worm", name: "Texas-Rig Worm", type: "worm", diff: "Beginner+", best: "Summer • fishing IN the cover, not around it • bottom feeders",
-    what: "A soft worm rigged fully weedless with a bullet weight in front. It slides through bushes, grass, and wood where big fish live and few anglers throw.",
-    gear: ["Rod: 7'–7'3\" medium-heavy, fast", "Line: 15–17 lb fluoro (or 50 lb braid in heavy cover)", "3/0–4/0 offset EWG hook, ⅛–⅜ oz bullet weight", "Peg the weight with a bobber stop when pitching into cover"],
-    steps: [
-      "Pitch it quietly into the thickest cover you can find — accuracy beats distance",
-      "Let it fall on semi-slack line, watching the line the whole way down",
-      "Drag it 6 inches with the rod (not the reel), then shake the slack, then pause",
-      "A bite is a 'tick-tick' or mushy weight. Drop the rod tip, reel up slack",
-      "Set the hook HARD, straight up — you have to drive the hook through the plastic",
-    ],
-    mistakes: ["Moving it with the reel instead of the rod — you lose all feel", "Weak hooksets — this rig demands a real swing", "Fishing open water with it — it shines in cover", "Ignoring bites that just feel 'heavy' or 'spongy'"],
-    tips: ["When you feel weirdness, it's a fish. Set. Hooksets are free", "Green pumpkin or junebug; big 10-inch worms in summer heat", "Slow down: 20+ seconds per pause when water is hot or cold"],
-  },
-  {
-    id: "spinnerbait", name: "Spinnerbait", type: "spinnerbait", diff: "Beginner", best: "Windy days • stained water • around wood without snagging",
-    what: "A bent-wire bait with flashing blades and a skirt. Nearly snagless, so you can throw it into laydowns and stumps where other treble-hook baits die.",
-    gear: ["Rod: 7' medium-heavy", "Line: 15–17 lb fluoro or mono", "⅜ oz double willow for clear-ish, ½ oz Colorado blade for muddy", "Wind is your friend — always throw it on the windblown bank"],
-    steps: [
-      "Cast past wood or a grass edge, engage the reel as it lands",
-      "Reel steady so blades turn just below the surface, or count it deeper",
-      "Bump it into every log and stump on purpose — deflection triggers strikes",
-      "When it deflects, pause a half second and let it flutter",
-      "Bites are violent — just keep reeling and lean into it, no big swing needed",
-    ],
-    mistakes: ["Avoiding the wood — contact is the whole point", "Fishing it on calm, clear, sunny days when fish can inspect it", "One speed the whole day — vary it until fish tell you", "Retiring it after a bent wire — just bend it back straight"],
-    tips: ["White in clear, chartreuse/white in stained, all-chartreuse in mud", "Slow-roll it along bottom in cold water", "Short strikes? Add a trailer hook"],
-  },
-  {
-    id: "buzzbait", name: "Buzzbait", type: "buzzbait", diff: "Intermediate", best: "Dawn/dusk • warm water • calling fish up out of grass",
-    what: "A topwater spinnerbait with a prop that squeaks and gurgles across the surface. It draws vicious surface strikes and finds aggressive fish fast.",
-    gear: ["Rod: 7' medium-heavy, moderate tip", "Reel: 7:1+ so you can keep it up easily", "Line: 40–50 lb braid or 17 lb mono (floats)", "⅜ oz is the standard"],
-    steps: [
-      "Start reeling BEFORE it lands so it never sinks",
-      "Reel just fast enough to keep the prop gurgling on the surface — slower is better",
-      "Run it tight along grass edges, over submerged wood, parallel to banks",
-      "On the blowup: keep reeling, do not set until you feel the fish",
-      "Then sweep sideways and keep winding",
-    ],
-    mistakes: ["Setting on the explosion — same rule as the frog: feel first", "Reeling too fast all day", "Quitting after missed fish — throw back or follow with a senko", "Ignoring it after dark — night buzzing catches giants"],
-    tips: ["A squeaky, dry prop catches more — leave it in the sun, don't oil it", "Black at night or low light, white in daylight", "Bend the blade shaft down slightly to slow it down"],
-  },
-  {
-    id: "fluke", name: "Fluke (Soft Jerkbait)", type: "fluke", diff: "Intermediate", best: "The follow-up bait • schooling fish • clear-ish water",
-    what: "A weightless soft baitfish that darts erratically like a dying shad. The best bait to throw back at a fish that missed a topwater.",
-    gear: ["Rod: 6'10\"–7' medium, fast tip", "Line: 12–15 lb fluoro or braid + leader", "4/0–5/0 offset EWG hook, no weight", "Rig it perfectly straight or it will spin"],
-    steps: [
-      "Cast to the target and let it sink a few seconds on slack line",
-      "Twitch-twitch-pause with the rod tip down, always leaving slack — slack makes it dart",
-      "Vary it: two hard snaps, long pause; one soft twitch, short pause",
-      "The pause is when they eat. Watch your line for jumps or sideways movement",
-      "When the line ticks: reel down until you feel weight, then sweep",
-    ],
-    mistakes: ["Tight-line twitching — kills the darting action completely", "Pauses too short: count a full 3–5 seconds", "Bait rigged crooked so it corkscrews", "Setting immediately on the tick before reeling down"],
-    tips: ["Pearl white around shad — you want to see it to track it", "Missed frog fish? Fluke in the hole. It converts", "Dead-stick it: some days they only eat it sitting still"],
-  },
-  {
-    id: "squarebill", name: "Squarebill Crankbait", type: "crankbait", diff: "Beginner+", best: "Shallow wood and rock • 1–5 ft • cold or windy days",
-    what: "A fat wobbling plug with a square lip that deflects off cover instead of snagging. Built to be banged into things — the deflection is the trigger.",
-    gear: ["Rod: 7' medium, moderate (glass is ideal)", "Reel: slower, 5.4:1–6.4:1", "Line: 12–15 lb fluoro or mono", "A softer rod keeps fish pinned on trebles"],
-    steps: [
-      "Cast past cover so the bait reaches full depth before it gets there",
-      "Reel it INTO the stump, rock, or riprap on purpose",
-      "The moment it hits, pause and let it float up a beat, then resume",
-      "Grind bottom on flats — kick up mud like a fleeing craw",
-      "Fish load up on trebles: no big hookset, just sweep and keep steady pressure",
-    ],
-    mistakes: ["Steering around cover — contact is the strike trigger", "Swinging hard and ripping trebles out — sweep, don't jack", "Playing fish too tight; let the rod cushion the fight", "Not re-tying — crankbait line gets shredded on rock"],
-    tips: ["Craw colors (red/orange) in spring, shad colors rest of year", "If it runs sideways, tune it: bend the line tie opposite direction", "Windy + riprap + squarebill = automatic"],
-  },
-  {
-    id: "walker", name: "Walking Bait (Spook)", type: "walker", diff: "Intermediate", best: "Calm mornings • points and flats • drawing fish from distance",
-    what: "A cigar-shaped topwater that glides side to side ('walk the dog'). Covers water on top and pulls fish up from surprisingly deep.",
-    gear: ["Rod: 6'8\"–7' medium, soft tip", "Line: 30 lb braid + short mono leader, or straight mono (floats)", "Never fluorocarbon — it sinks and kills the action"],
-    steps: [
-      "Cast long, past where you expect fish",
-      "Rod tip down. Twitch-twitch-twitch in rhythm while reeling ONLY the slack",
-      "The slack between twitches is what lets the head glide left-right",
-      "Keep it coming steady past blowups — don't stop after a miss",
-      "Feel the weight, then sweep. Never set on the splash",
-    ],
-    mistakes: ["Reeling tight while twitching — the bait just drags forward", "Stopping on a blowup: keep it walking, they'll come back", "Working it too fast in cold water, too slow when fish are fired up", "Braid tip-wrapping the front hook — pause and flick it off"],
-    tips: ["Practice the rhythm in open water until it's automatic — this bait is 100% cadence", "Bone color is the do-everything pick", "Walk it in place next to targets: big twitches, all slack"],
-  },
-  {
-    id: "jig", name: "Skirted Jig", type: "jig", diff: "Intermediate+", best: "Big-fish bait • year-round • wood, rock, and grass edges",
-    what: "A weedless skirted head with a craw trailer. It imitates a crawfish and consistently catches a bigger class of fish than anything else on the bottom.",
-    gear: ["Rod: 7'2\"–7'4\" heavy, fast", "Line: 17–20 lb fluoro or 50 lb braid", "⅜–½ oz flipping jig + craw trailer", "Sharp hook check every few casts"],
-    steps: [
-      "Pitch to hard targets: laydowns, dock posts, rock transitions",
-      "Let it fall on semi-slack; most bites are on the initial fall",
-      "Hop it twice with sharp rod snaps, then drag and dead-stick 5 seconds",
-      "Bites: a tick, a thump, or the line just moving off sideways",
-      "Reel down fast and set hard — heavy rod, heavy hook, big swing",
-    ],
-    mistakes: ["Fishing it fast like a moving bait", "Missing 'pressure bites' — if it feels like wet leaves, swing", "Skipping the trailer or using a dead, torn one", "Throwing it everywhere instead of high-percentage targets"],
-    tips: ["Green pumpkin/brown on sunny days, black/blue in dirty water or low light", "Trailer action matters: flappy claws in warm water, subtle in cold", "The bigger the target, the longer you soak it"],
-  },
-  {
-    id: "ned", name: "Ned Rig", type: "ned", diff: "Beginner", best: "Tough days • cold fronts • numbers of fish when nothing works",
-    what: "A short buoyant stick worm on a light mushroom head that stands up off bottom. The most effortless bite-getter in fishing — it just gets eaten.",
-    gear: ["Rod: 6'10\"–7' medium-light spinning", "Reel: 2500 spinning", "Line: 10 lb braid to 8 lb fluoro leader", "1/10–⅙ oz mushroom head, 2.75\" TRD worm"],
-    steps: [
-      "Cast it out and let it sink to bottom on slack line",
-      "Do almost nothing: drag it 3–4 inches, shake once, let it sit",
-      "The worm stands up and quivers on its own while sitting still",
-      "Bites feel like weight or a slow pull — no violent thump",
-      "No big hookset: reel fast until the rod loads and lean back",
-    ],
-    mistakes: ["Overworking it — the deadlier you fish it, the more bites", "Heavy line and heavy heads killing the glide and stand-up action", "Hard hooksets that bend the light wire hook", "Skipping it because it looks too small to matter"],
-    tips: ["Green pumpkin. Don't overthink Ned colors", "Post-front bluebird sky? This is the bait", "Fish it on the deep side of the grass line when fish pull out"],
-  },
+<script>
+{
+const $=i=>document.getElementById(i),usd=n=>"$"+Math.round(n).toLocaleString("en-US"),TRUCK=60000;
+// Situations. a = opener, c = question. Edit any line here to change the wording.
+const S=[
+{n:"First touch",why:"Keep it short, friendly and low pressure. The only goal is to get a reply.",
+ a:["{src}, so I wanted to introduce myself.","{src} and I'm the one working on it.","{src}. Most of it is ready to go.","{src}, figured a text might be easier than a call."],
+ c:["Is this still something you're looking for?","Who do you have your insurance with now?","Got a couple minutes today, or is tomorrow better?","Ok if I ask you two quick questions to finish it?"]},
+{n:"Just sent the quote",why:"Confirm they got it and set the next step while the call is still fresh.",
+ a:["Just sent your {q} over.","Your {q} is on its way to you.","Good talking to you, I just sent that {q}.","Ok, your {q} is sent."],
+ c:["Let me know you got it?","What day works best to get it started?","When's a good time to go over it?","Any questions on it so far?"],v:1},
+{n:"Quote follow-up",why:"One text and moving on doesn't win deals. Remind them what the quote fixes, then ask for a day.",
+ a:["Checking in on that {q} I sent you.","Did you get a chance to look at your {q}?","Wanted to see where your head's at on the {q}.","Been meaning to check in on your {q}."],
+ c:["What day works best to get it set up?","Anything you want me to change on it?","What questions do you have for me?","Is there anything holding you back?"],v:1},
+{n:"They gave an objection",why:"Pick the objection below. Keep going, politely, until you know the real reason they won't move forward.",
+ a:["Been thinking about what you told me on the {q}.","Wanted to come back to what you said about the {q}.","Appreciate you being straight with me on the {q}."],
+ c:["Is that the main thing, or is there something else too?","What would need to change for it to work for you?","Mind if I ask what's holding you up the most?"],v:1},
+{n:"Ghosted",why:"The goal is one simple reply, any reply. Go back through old texts from months ago too.",
+ a:["Haven't heard back on your {q}, so figured I'd try you again.","Think we lost touch on that {q}.","I know things get busy, just bumping your {q} back up.","Not sure if you saw my last text about the {q}."],
+ c:["Still looking, or did you get it taken care of?","If it's a no that's totally fine, just let me know.","Did something about it not sit right?","Should I check back later on?"]},
+{n:"Keep a lead warm",why:"When the price isn't there yet, find what could change it and follow up when it matters: a renewal, a claim aging off, a birthday or a new vehicle.",
+ a:["{r}"],c:["Want me to run it again?","Worth another look?","Good time to talk this week?","Should I pull up fresh numbers for you?"]},
+{n:"Missing information",why:"Name exactly what you need. Confirm a VIN before you give any pricing.",
+ a:["I'm working on your {q} and just need {m}.","Almost done with your {q}, only thing I'm missing is {m}.","Got most of your {q} done, still need {m}.","Can you get me {m} for your {q}?"],
+ c:["Can you send that over when you get a sec?","If it's easier just call me and we'll knock it out.","Not sure where to find it? I can help.","Think you could grab that today?"]},
+{n:"Add a bundle",why:"Keep it natural and tie it to coverage as well as price. The multi-policy discount is the biggest one on auto.",
+ a:["{b}"],c:["Want me to include it so you can see both numbers?","Ok if I run it? I can always take it off.","Worth a look?","Want to see what it does to the price?"]},
+{n:"Last follow-up",why:"Give them a clear last chance to reply and leave the door open.",
+ a:["This'll be my last text about your {q}.","I'll leave you alone on the {q} after this one.","Haven't been able to catch you on the {q}, so I'm going to close it out."],
+ c:["Want me to keep it open instead?","Ok if I check in before your next renewal?","If anything changes you've got my number."]}
 ];
+// Objections from the training. t = coaching, a = agree, c = question, v = bring in the coverage value
+const O=[
+["It's more than I pay now",1,"Agree, then compare the extra cost per day with what one accident could leave them paying. If they're truly price driven, offer to show a leaner version.","Weigh the extra cost per day against the out-of-pocket gap when those numbers are given. You may offer to price a leaner option beside it, being clear it's less coverage.",["I get it, it's more than you're paying now.","Totally hear you on the price."],["Which would be easier to come up with?","What day works best to get you covered?","Want me to price a leaner version so you can compare?","What number were you hoping for?"]],
+["Just paid / waiting for renewal",1,"Give two options. Start now and request a refund of unused premium from the old company, or set it up for the renewal date and pay nothing today.","Offer two choices: start now and ask the old company to refund unused premium, or schedule it for the renewal date with nothing due today. Don't guarantee a refund or a locked rate.",["Makes sense, you just paid them.","Totally understand wanting to wait for the renewal."],["We can start now and ask {k} to refund what you haven't used, or set it for your renewal with nothing due today. Which is better for you?","When does it renew? I can set it up for that day with nothing due now.","Want to start now, or line it up for your renewal date?"]],
+["Need to talk to my spouse",1,"Agree, then ask if there's a more convenient day to get it set up. Offer to go over it with both of them.","Respect it. Ask for a more convenient day, or offer a quick call with both of them.",["Makes sense, you should both be good with it.","Totally understand wanting to talk it over."],["Is there a better day to get this set up?","Did you two get a chance to talk?","Want to do a quick call with both of you?"]],
+["Want to shop around",1,"Agree, then remind them what they said they wanted covered. Have them check property damage on every quote, so they compare the same coverage.","Encourage comparing the same property damage limit on every quote. Don't claim what other companies offer.",["Smart to compare.","Totally fair, I'd look around too."],["Check the property damage number on the others. What are they giving you?","Want to send me theirs so we compare the same coverage?","Is there a better day to get this set up?"]],
+["Just email me the quote",1,"Say yes and send it. Then bring up the property damage gap and ask what day works.","Agree to send it, then give one reason it's worth opening and ask what day works.",["Absolutely, I'll send it over.","No problem, I can email it and text it to you."],["What day works best for you to get started?","When should I check back after you've looked?","Is the email I have for you still good?"]],
+["I'm really busy",0,"Apologize for the timing, set a specific time, then ask one small question.","Offer two specific windows, such as this afternoon or tomorrow morning, or finishing by text.",["Sorry, sounds like I caught you at a bad time.","No worries, I know you're busy."],["Is later this afternoon better, or tomorrow morning?","Want to just knock it out over text?","When's a good time to catch you?"]],
+["Who is this?",0,"Say who you are and why you have their quote, depending on where the lead came from.","Say plainly who this is and how you have their information, using only the lead source given.",["Fair question. {src}.","Sorry, should've said that first. {src}."],["Is that still something you want to look at?","Ok if I send it over?","Did you already get it taken care of?"]],
+["I didn't request a quote",0,"Don't argue. Explain where the lead came from, and offer to take them off the list.","Don't argue. Explain honestly using the lead source, and offer to take them off the list.",["Sorry about that. {src}.","My mistake if this got to you by accident. {src}."],["Want me to take you off the list, or would the price be useful?","Should I close it out for you?","Any interest in seeing it, or should I leave you be?"]],
+["I'm not interested",0,"Agree and keep it light. One easy question is fine. If they say it again or ask you to stop, stop.","Accept it. At most one light, easy question or an open door. No pushing.",["Totally get it.","No problem at all."],["Ok if I check in before your next renewal, or should I close it out?","Is it the timing, or are you all set?","If that ever changes you've got my number."]],
+["I already have insurance",0,"Agree, then ask about their coverage. Most people don't know their property damage limit.","Agree, then ask whether they know their property damage limit (auto) or offer to compare what they have.",["Good, glad you're covered.","Right, looks like you're with {k}."],["{pdq}","Want me to compare it side by side with ours?","When was the last time someone went over it with you?"]],
+["Just signed with someone else",0,"Ask who they picked and what they pay. Offer to compare, and mention that switching is something you help with.","Congratulate them, ask who they went with, and offer to compare coverage. Don't guarantee a refund.",["Glad you got it taken care of.","Got it, no hard feelings."],["Who'd you end up going with?","{pdq}","Want me to double check the coverage against ours?"]],
+["My spouse handles that",0,"Agree, then offer to share the price so they can pass it along.","Offer to send something short they can pass along, or ask the best way to reach the spouse.",["That's great, makes it easy on you.","Got it, no problem."],["Want me to send you the price so you can pass it on?","Would it be easier if I texted both of you?","When would be a good time to catch you both?"]],
+["Bad experience with your company",0,"Say sorry, ask what happened, and listen. Then explain that you're a separate local office.","Be sincere, ask what happened, and don't make excuses. You may say it's a separate local office. Don't promise a perfect experience.",["I'm sorry you went through that.","That's frustrating, I'd be upset too."],["What happened, if you don't mind me asking?","We're a separate local office, so I'd like to hear about it. What went wrong?","What would you want done differently?"]],
+["Give me your price first",0,"Say yes. Ask for the one or two things you need to make it accurate, then give the number.","Agree. If our monthly price is given, share it plainly. Otherwise name what's needed to make it accurate.",["Happy to.","Sure, no problem."],["I just want to check a couple of discounts first. Do you own or rent?","Can I confirm two quick things so the number's right?","{pricea}"]],
+["No one can beat my rate",0,"Congratulate them and ask what they pay and whether it went up recently. Compare coverage too.","Compliment the rate, ask what they pay or whether it went up recently, and ask about the property damage limit if auto.",["Nice, you must've shopped around.","That's great, sounds like a good rate."],["What are they charging you a month?","Did it go up at the last renewal?","{pdq}"]]
+];
+const T=[
+["More direct","Direct. Say why you're texting and ask for a clear answer, with no cushioning. Still polite.",["What day works to get this started?","Do you want to move forward, yes or no?","What's stopping you?"]],
+["More casual","Very casual, like texting a friend of a friend. Loose grammar and lowercase here and there are fine.",["no rush, just lmk","what are you thinking?","lmk either way, all good"]],
+["Friendlier","Warm and friendly, more interested in them than in the sale.",["How's everything going with you?","Hope your week's going good. Anything I can help with?","Always happy to help, even if it's just a question."]],
+["More professional","Polished and professional, but still a person typing a text. Full sentences.",["Please let me know how you'd like to proceed.","I'd be glad to answer any questions you have.","Is there a convenient time for us to speak?"]],
+["Softer","Gentle and zero pressure. Make it very easy to say not now.",["Zero pressure, just here if you need me.","Totally ok if now's not the time.","Whenever you're ready is fine with me."]],
+["More urgent","Ask for an answer today, using only real reasons from the facts, such as the coverage gap they have right now. No invented deadline.",["Can you let me know today?","Can we get this finished today?","Got 5 minutes right now?"]],
+["Ultimatum","A firm but respectful final choice: they tell you yes or no, or you'll close the file and stop following up. That is the only consequence. No threats, no guilt, no made-up expiring price or deadline.",["If I don't hear back I'll take it as a no and close your file.","Yes or no? If I don't hear from you I'll close it out and stop texting.","I need a yes or a no on this one, otherwise I'm closing it out."]],
+["Funnier","A light touch of humor, one small joke at most, never at the customer's expense.",["I promise I'm more fun than insurance.","Blink twice if you're still interested.","I know, insurance texts are the highlight of everyone's day."]],
+["Shorter","As short as possible: one sentence, under 100 characters if you can.",["Thoughts?","Still interested?","Yes or no?"]]
+];
+// More wording: [situation number, extra openers, extra questions]
+[[0,["{src}, and I didn't want to leave you hanging.","{src}. I'm local and I'd be the one taking care of it."],["What made you start looking?","What are you hoping to change about what you have now?","Better to text or call?"]],
+[1,["You should have your {q} now.","Got your {q} finished and sent it to you.","{q} is in your hands now, take your time with it."],["Did it come through ok?","Want to go through it together tomorrow?","If you don't see it check your spam, ok?","Does everything look right to you?"]],
+[2,["Had your {q} open today and thought of you.","Any thoughts on that {q}?","Still have your {q} here.","Wanted to follow up on your {q} while it's on my mind.","Hope you got to look over the {q}."],["Is there a better day this week to get it going?","What'd you think?","Want to go over it for five minutes?","How does it compare to what you have now?","Where are you at with it?"]],
+[3,["I looked back over your {q} after we talked.","Wanted to make sure I heard you right on the {q}.","Still thinking about our talk on the {q}."],["Can I take one more look at it for you?","If we fix that part, are you good to go?","What would make this an easy yes?","Is it the price, the coverage, or the timing?"]],
+[4,["It's been a minute since we talked about your {q}.","Not trying to bug you about the {q}.","Came across your {q} again today.","Figured I'd check if you're still thinking about that {q}.","Still have your {q} sitting here."],["Just bad timing?","Did you end up going with someone else?","Want me to keep it open for you?","Even a quick no helps me out.","Is this still on your list?"]],
+[5,[],["Got a few minutes for me to check?","Want me to see where the price lands now?","Anything else change since we talked?","Is it a good time to look at it again?"]],
+[6,["Quick thing on your {q}, I still need {m}.","The only thing holding up your {q} is {m}.","I can finish your {q} once I have {m}."],["Do you have that handy?","Want to do it over the phone real quick?","No rush, whenever you get a minute.","Would tonight or tomorrow be easier?"]],
+[7,[],["Want to look at them side by side?","Any reason not to check?","Should I go ahead and run it?","Mind if I put the numbers together?"]],
+[8,["I don't want to keep filling up your phone about the {q}, so this is it from me.","Going to close out your {q} on my end.","Seems like now's not the right time for the {q}."],["Any reason to keep it open?","Just reply open if you want me to hang on to it.","Thanks either way for letting me quote it.","Anything I can answer before I do?"]]
+].forEach(([i,a,c])=>{S[i].a.push(...a);S[i].c.push(...c)});
+[[["Fair, nobody wants to pay more.","I know the price jumped out at you.","Yeah, it's a little more than what you have."],["If the price worked, would you want to move forward?","Is it the monthly or the total that bugs you?","Want to go through what's in it together?"]],
+[["Yeah, bad timing when you just made a payment.","I get it, you don't want to pay twice."],["Would the renewal date work better for you?","What date does yours renew?","If nothing's due today, want to get it scheduled?"]],
+[["Of course, talk it over.","I'd want to check at home too."],["Anything they'd want to know that I can answer?","When do you think you'll both have a minute?","Want me to send something short you can show them?"]],
+[["No problem, get your quotes.","I'd do the same thing."],["Who else are you looking at?","How does mine stack up so far?","Want me to look over the others for you?"]],
+[["Sure thing, I'll get it to you.","Yep, I can send that."],["Want me to text it too?","Can we pick a day now to go over it?","What part do you want to look at closest?"]],
+[["Got it, I'll keep this quick.","I hear you, it's a busy time."],["Morning or evening better for you?","Should I try you tomorrow?","Can I text you the questions so you can answer when you're free?"]],
+[["Good question. {src}.","Totally fair to ask. {src}."],["Are you still looking around?","Want me to send you what I have?","Is now an ok time to text?"]],
+[["Got it, thanks for telling me. {src}.","Sorry for the mix up. {src}."],["Would you rather I take you off?","Could somebody at home have asked for it?","Want me to leave it alone?"]],
+[["Fair enough.","I hear you."],["Mind if I ask why, just so I know?","Want me to take you off my list?","Should I check back next year or leave it?"]],
+[["Makes sense, most people I talk to do.","Good to hear you've got something in place."],["How's it been with them?","Has your rate gone up lately?","Is there anything you'd change about it?"]],
+[["Congrats on getting it done.","Nice, one less thing to deal with."],["How'd the price come out?","Ok if I check in before it renews?","What made you pick them?"]],
+[["Makes sense, they're the one to talk to.","Same way at a lot of houses."],["What's the best way to reach them?","Is there a good time tonight for them?","Should I write up the short version for them?"]],
+[["That shouldn't have happened, I'm sorry.","I get why you'd be careful after that."],["Was it a claim, the price, or the service?","Would you be open to telling me about it?","Did anyone ever make it right?"]],
+[["Yep, I can do that.","No problem, I'd want the number too."],["What are you paying now, so I can compare?","Any other drivers in the house?","Is it just the one car, or more?"]],
+[["Good for you, that's not easy to find.","If it's that good I'd hang on to it."],["When does it renew?","Want me to at least check that the coverage matches?","How long have you been with them?"]]
+].forEach(([a,c],i)=>{O[i][4].push(...a);O[i][5].push(...c)});
+[["Yes, no, or not yet?","Can we get this done this week?","What do you need to make a decision?"],["you still interested?","lmk what you think when you get a sec","all good if not"],["No rush at all, I'm here when you're ready.","Let me know if I can make any of this easier for you.","Hope the family's doing well."],["When would you like to review this together?","Please let me know if anything needs to change.","I look forward to hearing from you."],["Take all the time you need.","If it's not for you, no hard feelings.","Just let me know if you ever want to look at it."],["Can we knock this out this afternoon?","I'd like to get this done for you today, are you around?","What time today works?"],["Are you in or are you out? Either one's fine, I just need to know.","Last call from me. Yes, or I close the file.","Let me know either way, or I'll mark it as a no."],["I'd send a carrier pigeon but this seemed faster.","Say yes and I'll stop talking about insurance, promise.","I'm told not everyone loves talking insurance. Weird."],["You in?","Good to go?","Any questions?"]]
+.forEach((c,i)=>T[i][2].push(...c));
+const R=[["Renewal coming up","Your renewal should be coming up, so I thought of you.","Isn't your renewal around now?","Before you renew, let me take another look for you.","Renewal time is usually when prices change, so I wanted to check in."],["Claim about to age off","That claim on your record should be close to aging off, and that could change your price.","Remember that claim that was hurting your rate? It should be about old enough to stop counting.","I made a note to check back when your claim got older."],["Birthday coming up","Your birthday's coming up, and sometimes that changes the rate.","Happy almost birthday! It might be worth running your numbers again.","I made a note that your birthday was coming up, and age can change the price."],["New vehicle","Heard you've got a new vehicle, so your numbers may look different now.","Congrats on the new ride! Your old numbers won't match it.","With a new vehicle in the mix I'd want to redo your {q}."],["Start date we set","The start date we set is coming up, so I wanted to make sure you're all good.","We're getting close to the date we picked to start your policy.","Your start date is almost here, and I have it on my calendar."],["Just checking back","It's been a while since we looked at your {q}, so I wanted to check back in.","Been a while! Your {q} came to mind.","Going through my notes and saw we never finished your {q}."]];
+const B={home:["Since we did your {q}, I can run your home too. Bundling gets you the multi-policy discount, and that's the biggest one on auto.","Quick question while I have your {q} open, when was the roof last replaced? I'd like to run a home quote with it for the multi-policy discount.","Do you own your place? If so I can quote it with the auto and see what the bundle does.","I didn't get to your home when we did the {q}. Putting them together gets you the multi-policy discount."],
+auto:["Now that your {q} is done, I'd like to look at your cars too. Bundling gets you the multi-policy discount, and a lot of people find out their property damage limit is low.","Who do you have your cars with? I can bundle them with your {q} for the multi-policy discount.","We never looked at your cars. Putting auto with your {q} gets you the multi-policy discount.","What are you driving these days? I can quote it along with your {q} and see what the bundle does."],
+renters:["Since you're renting, I can add renters to your {q}. Your landlord's policy doesn't cover your stuff, and it gets you the multi-policy discount.","A lot of people think the landlord's policy covers their things, but it doesn't. I can add renters to your {q} and get you the multi-policy discount.","Do you have renters insurance? If not I can put it with your {q} for the multi-policy discount.","Quick thought on your {q}, adding renters covers your stuff and gets you the multi-policy discount."]};
+const ITEMS=["the birth dates for all drivers","the driver's license numbers","the VINs","a copy of your current policy page","the names of everyone in the house","your mortgage company","when the roof was last replaced","a copy of the registration"];
+const LABEL=["Dates of birth","License numbers","VINs","Current dec page","Household drivers","Mortgage company","Roof age","Registration"];
+const EXTRA=["Accident forgiveness","Roadside","Rental car","PIP","$250 comprehensive deductible"],PAIN=["Stuck with a call center","Rate keeps going up","No policy reviews","Nobody explained the coverage"];
+const STOP=" Reply STOP to opt out.";
+let st={v:3,s:2,opts:[],picks:null,edited:false,hist:[],note:"",t:-1},busy=null;const bags={};
+const easy=()=>document.body.classList.contains("simple"),val=i=>$(i).value.trim(),on=(p,l)=>l.filter((_,i)=>$(p+i).checked),obj=()=>O.findIndex((_,i)=>$("obj"+i).checked);
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch{return ""}};
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const deal=(key,n)=>{let b=bags[key]||[];if(!b.length)b=shuffle([...Array(n).keys()]);const x=b.shift();bags[key]=b;return x};
+const missing=()=>{const l=on("item",ITEMS);return !l.length?"a few more details":l.length<3?l.join(" and "):l.slice(0,-1).join(", ")+" and "+l.at(-1)};
+const isAuto=()=>/auto/.test($("line").value),cur=()=>+$("cur").value,our=()=>+$("our").value,short=l=>Math.max(0,TRUCK-l);
+const daily=()=>{const a=+$("now").value,b=+$("new").value;return a>0&&b>0?(b-a)/30:0};
+const src=()=>({online:"You requested an insurance quote online",old:"We gave you a quote a while back"})[$("src").value]||"I have your info here for a quote";
 
-// ---------- prompts ----------
-const SPECIES = ["Snakehead", "Largemouth Bass", "Both"];
-const SKIES = ["Sunny", "Partly Cloudy", "Overcast", "Rain"];
-const WINDS = ["Calm", "Light Breeze", "Windy"];
-const WATERS = ["Clear", "Stained", "Muddy"];
-const SYMPTOMS = ["No bites at all", "Blowups but no hookups", "Short strikes / nipping", "Followers won't commit", "Losing fish mid-fight", "Snagging constantly", "Bite died mid-day"];
-const TYPES = "frog, chatterbait, spinnerbait, swimbait, fluke, senko, worm, crankbait, jig, walker, buzzbait, popper, spoon, ned";
+const boxes=(id,p,l,type="checkbox")=>$(id).innerHTML=l.map((x,i)=>`<label><input type="${type}" id="${p}${i}">${x}</label>`).join("");
+$("list").innerHTML=S.map((x,i)=>`<button data-i="${i}">${x.n}</button>`).join("");
+$("sit").innerHTML=S.map((x,i)=>`<option value="${i}">${x.n}</option>`).join("");
+$("objsel").innerHTML=`<option value="none">No</option>`+O.map((x,i)=>`<option value="${i}">${x[0]}</option>`).join("");
+$("styles").innerHTML=T.map((x,i)=>`<button data-i="${i}">${x[0]}</button>`).join("");
+$("why2").innerHTML=R.map((x,i)=>`<option value="${i}">${x[0]}</option>`).join("");
+boxes("items","item",LABEL);boxes("extras","ex",EXTRA);boxes("pains","pain",PAIN);
+const ob=k=>O.map((x,i)=>x[1]===k?`<label><input type="radio" name="obj" id="obj${i}">${x[0]}</label>`:"").join("");
+$("objs").innerHTML=`<div class="chips"><label><input type="radio" name="obj" id="objnone" checked>None</label></div><p class="sub">After they heard the price</p><div class="chips">${ob(1)}</div><p class="sub">Before they'll talk</p><div class="chips">${ob(0)}</div>`;
 
-const LURE_SHAPE = `{"type":"one of: ${TYPES}","lure":"lure name","spec":"color / size","why":"one short sentence","where":["2-3 items, under 8 words each"],"rod":["2-3 items: rod angle + hookset, under 8 words"],"retrieve":["3-4 items: exact cadence/speed/pauses, under 10 words"],"tips":["2-3 items, under 10 words"]}`;
-
-async function fetchGamePlan(p) {
-  const prompt = `Expert fishing guide, Mid-Atlantic bass and northern snakehead, coaching a beginner. Build a game plan:
-- Location: ${p.location || "unspecified"} | Time: ${p.when} | Target: ${p.species}
-- Sky: ${p.sky} | Wind: ${p.wind} | Water: ${p.water} | Air: ${p.temp ? p.temp + "°F" : "unknown"}
-${p.notes ? `- Notes: ${p.notes}` : ""}
-
-Respond with ONLY valid JSON, no fences, no other text:
-{"score":1-100 bite score integer for these conditions,"window":"best bite window today, under 10 words","summary":"1 short sentence on the bite and why","primary":${LURE_SHAPE},"backup":${LURE_SHAPE}}
-
-Beginner-friendly, short punchy fragments, decisive, no hedging.`;
-  const data = await callClaude({ model: "claude-sonnet-4-6", max_tokens: 1000, messages: [{ role: "user", content: prompt }] });
-  const text = textFromResponse(data);
-  return { json: extractJSON(text), raw: text };
+// Why the quote is worth it, using only what's filled in.
+function values(){
+  const l=$("line").value,c=cur(),o=our(),d=daily(),v=[];
+  if(isAuto()){
+    if(c&&o>c){
+      v.push(`Right now you've got ${usd(c)} in property damage coverage. We gave you ${usd(o)}.`);
+      if(short(c)&&o>=TRUCK)v.push(`${$("f150").checked?"Remember that F-150 we talked about?":"Say you total a $60,000 truck."} With ${usd(c)} in coverage you'd owe the other ${usd(short(c))} yourself.`);
+    }else if(!c)v.push(`It has ${usd(o)} in property damage, which pays for the other car if you hit someone.`,`I made sure it has ${usd(o)} in property damage. A lot of people only carry the minimum and don't know it.`,`The part I'd look at is the ${usd(o)} in property damage coverage. A new F-150 alone runs about $60,000.`);
+  }
+  if(/home/.test(l)&&!isAuto()||l==="condo")v.push("I can also look at bundling your auto for the multi-policy discount.");
+  if(l==="renters")v.push("Your landlord's policy doesn't cover your stuff, this does.");
+  if(d>0&&obj()===0&&isAuto()&&c&&short(c)&&o>=TRUCK)return [`It's about $${d.toFixed(2)} more a day, or ${usd(short(c))} out of pocket if you total a $60,000 truck.`];
+  if(isAuto()&&$("allofit").checked)v.push(`You told me you'd want insurance to cover all of it, and that's why I went with ${usd(o)} in property damage coverage.`);
+  if($("pain0").checked)v.push("You'd have the same few people here every time, not a call center.");
+  if($("pain1").checked)v.push("I know you're tired of the rate going up over there.");
+  if($("pain2").checked)v.push("We'd go over your policy with you before every renewal.");
+  if($("pain3").checked)v.push("I'd rather you know exactly what you're paying for.");
+  const e=on("ex",EXTRA).map(x=>/^PIP|^\$/.test(x)?x:x.toLowerCase());
+  if(isAuto()&&e.length)v.push(`It comes with ${e.length<3?e.join(" and "):e.slice(0,-1).join(", ")+" and "+e.at(-1)}.`);
+  return v;
 }
-
-async function fetchScan(p) {
-  const prompt = `Expert fishing guide coaching a beginner. Analyze this angler's photo (water, cover, catch, or tackle). Target: ${p.species}. ${p.context ? `Angler says: ${p.context}` : ""}
-
-Respond with ONLY valid JSON, no fences, no other text:
-{"read":"2 short sentences: what you see, what it means","primary":${LURE_SHAPE}}
-
-In "where", point to exact spots IN THIS PHOTO. Short punchy fragments. Decisive.`;
-  const data = await callClaude({
-    model: "claude-sonnet-4-6", max_tokens: 1000,
-    messages: [{ role: "user", content: [
-      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: p.base64 } },
-      { type: "text", text: prompt },
-    ]}],
-  });
-  const text = textFromResponse(data);
-  return { json: extractJSON(text), raw: text };
+function build(p){
+  const n=val("cust"),r=val("rep"),ag=val("agency"),who=r?(ag?`${r} from ${ag}`:r):ag?`your agent at ${ag}`:"";
+  const hi=["Hey","Hi","Hey"][p.g]+(n?" "+n:"")+(who?[", it's ",", this is ",", it's "][p.g]+who+". ":", ");
+  const me=val("details"),x=S[p.s],o=O[p.o],vs=values(),v=(o?o[1]:x.v)&&vs.length&&!(o&&/^(Ghost|Missing|Add|Last)/.test(x.n))&&!(p.t>=0&&T[p.t][0]==="Shorter")?vs[p.w%vs.length]:"";
+  const skip=o&&/^(First|Just|Quote|They)/.test(x.n),ask=p.t>=0?T[p.t][2][p.c]:o?o[5][p.c]:x.c[p.c];
+  let t=[me&&!/[.?!]$/.test(me)?me+".":me,skip?"":x.a[p.a],o?o[4][p.oa]:"",v,ask==="Which would be easier to come up with?"&&!/more a day/.test(v)?"What day works best to get you covered?":ask].filter(Boolean).join(" ");
+  const b=B[$("add").value];
+  t=t.replaceAll("{r}",()=>(l=>l[p.w%l.length])(R[+$("why2").value].slice(1))).replaceAll("{b}",()=>b[p.w%b.length]).replaceAll("{src}",src).replaceAll("{pdq}",()=>isAuto()?"Do you know what your property damage limit is?":"Do you know when it was last reviewed?").replaceAll("{pricea}",()=>+$("new").value>0?`It came out to $${val("new")} a month. How does that compare to what you pay now?`:"Mind telling me what you pay now so I can compare?").replaceAll("{q}",()=>$("line").value+" quote").replaceAll("{m}",missing).replaceAll("{k}",()=>val("carrier")||"your current company");
+  t=t[0].toUpperCase()+t.slice(1);
+  if(!who&&!/^(I|I'm|I'll|I'd|GEICO)\b/.test(t))t=t[0].toLowerCase()+t.slice(1);
+  return hi+t+($("stop").checked?STOP:"");
 }
-
-async function fetchFix(p) {
-  const prompt = `Expert fishing guide diagnosing why a beginner isn't catching. 
-- Problem: ${p.symptom}
-- Throwing: ${p.throwing || "not specified"}
-- Target: ${p.species} | Water: ${p.water} | Sky: ${p.sky}
-${p.notes ? `- Details: ${p.notes}` : ""}
-
-Respond with ONLY valid JSON, no fences, no other text:
-{"diagnosis":"2 short sentences: most likely cause in plain language","causes":["2-3 likely causes ranked, under 10 words each"],"fixes":["3-4 fixes to try IN ORDER right now, under 12 words each"],"switch":${LURE_SHAPE}}
-
-"switch" = the lure to change to if fixes fail. Beginner-friendly, decisive.`;
-  const data = await callClaude({ model: "claude-sonnet-4-6", max_tokens: 1000, messages: [{ role: "user", content: prompt }] });
-  const text = textFromResponse(data);
-  return { json: extractJSON(text), raw: text };
+function starters(){
+  const s=st.s,o=obj(),t=st.t;
+  st.picks=shuffle([0,1,2]).map(g=>({s,o,g,t,w:deal("w",12),a:deal("a"+s,S[s].a.length),oa:o<0?0:deal("oa"+o,O[o][4].length),c:t>=0?deal("t"+t,T[t][2].length):o<0?deal("c"+s,S[s].c.length):deal("oc"+o,O[o][5].length)}));
+  st.opts=st.picks.map(build);st.edited=false;
 }
-
-// ---------- styles ----------
-const css = `
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap');
-:root{--pool:#0d211c;--pool2:#122b24;--card:#16332b;--line:#25473d;--bone:#ece8dc;--dim:#9fb3a9;--chart:#cfe84a;--chart-deep:#a9c22e;--rust:#d1704a}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--pool);color:var(--bone);font-family:'Barlow',sans-serif;-webkit-font-smoothing:antialiased}
-.app{max-width:560px;margin:0 auto;min-height:100vh;padding-bottom:86px}
-.masthead{padding:18px 18px 12px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-end}
-.eyebrow{font-family:'Barlow Condensed';font-weight:600;letter-spacing:.22em;text-transform:uppercase;font-size:11px;color:var(--chart)}
-h1{font-family:'Barlow Condensed';font-weight:800;font-size:30px;line-height:1;text-transform:uppercase;margin-top:4px}
-h1 em{font-style:normal;color:var(--chart)}
-.pad{padding:16px 18px}
-.field{margin-bottom:12px}
-label{display:block;font-family:'Barlow Condensed';font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:11px;color:var(--dim);margin-bottom:6px}
-input{width:100%;background:var(--pool2);border:1px solid var(--line);border-radius:8px;color:var(--bone);font-family:'Barlow';font-size:16px;padding:12px;outline:none}
-input:focus{border-color:var(--chart-deep)}
-.chips{display:flex;gap:7px;flex-wrap:wrap}
-.chip{background:var(--pool2);border:1px solid var(--line);border-radius:999px;padding:9px 15px;color:var(--dim);font-size:14px;font-weight:500;cursor:pointer}
-.chip.on{background:var(--chart);border-color:var(--chart);color:#15230a;font-weight:600}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.go{width:100%;margin-top:6px;background:var(--chart);color:#15230a;border:none;border-radius:10px;padding:15px;font-family:'Barlow Condensed';font-weight:800;font-size:19px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
-.go:disabled{opacity:.55}
-.go.alt{background:transparent;color:var(--chart);border:1px dashed var(--chart-deep);font-size:15px;padding:11px}
-.err{background:#3a1f18;border:1px solid #6b3526;color:#f0b8a4;border-radius:8px;padding:12px;font-size:13px;margin-top:12px;word-break:break-word}
-.loading{display:flex;align-items:center;gap:12px;padding:20px 4px;color:var(--dim);font-size:14px}
-.bobber{width:14px;height:14px;border-radius:50%;background:var(--rust);border-top:5px solid var(--bone);animation:bob 1.1s ease-in-out infinite}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
-@media (prefers-reduced-motion:reduce){.bobber{animation:none}}
-/* bite score */
-.score-strip{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
-.dial{width:64px;height:64px;flex-shrink:0;position:relative}
-.dial svg{transform:rotate(-90deg)}
-.dial .num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed';font-weight:800;font-size:22px}
-.score-txt{flex:1}
-.score-lab{font-family:'Barlow Condensed';font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:11px;color:var(--chart)}
-.score-win{font-size:14px;font-weight:600;margin-top:2px}
-.score-sum{font-size:13px;color:var(--dim);margin-top:3px;line-height:1.4}
-/* lure card */
-.lure{border:1px solid var(--chart-deep);border-radius:14px;overflow:hidden;margin-bottom:12px;background:var(--card);cursor:pointer}
-.lure.backup{border-color:var(--line)}
-.lure-top{display:flex;align-items:center;gap:6px;padding:12px 14px}
-.lure-art{width:104px;height:70px;flex-shrink:0;background:var(--pool2);border-radius:10px;padding:6px}
-.lure-info{flex:1;min-width:0;padding-left:8px}
-.lure-tag{font-family:'Barlow Condensed';font-weight:800;letter-spacing:.16em;text-transform:uppercase;font-size:11px;color:var(--chart)}
-.lure.backup .lure-tag{color:var(--dim)}
-.lure-name{font-family:'Barlow Condensed';font-weight:800;font-size:22px;text-transform:uppercase;line-height:1.02;margin-top:2px}
-.lure-spec{color:var(--dim);font-size:13px;font-weight:500;margin-top:3px}
-.lure-why{color:var(--bone);font-size:13px;margin-top:4px;line-height:1.35}
-.tapme{display:flex;justify-content:center;align-items:center;gap:6px;padding:8px;border-top:1px solid var(--line);color:var(--chart);font-family:'Barlow Condensed';font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:11px}
-.chev{transition:transform .18s}
-.open .chev{transform:rotate(180deg)}
-.detail{border-top:1px solid var(--line);padding:4px 14px 14px}
-.sect{margin-top:12px}
-.sect-h{display:flex;align-items:center;gap:8px;font-family:'Barlow Condensed';font-weight:800;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--chart);margin-bottom:6px}
-.sect li{list-style:none;font-size:15px;line-height:1.42;padding:5px 0 5px 14px;position:relative}
-.sect li::before{content:"";position:absolute;left:0;top:13px;width:6px;height:6px;border-radius:2px;background:var(--chart-deep)}
-.sect.warn li::before{background:var(--rust)}
-.frame{border:1px dashed var(--line);border-radius:12px;background:var(--pool2);min-height:180px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:var(--dim);font-size:14px;cursor:pointer;overflow:hidden;margin-bottom:14px}
-.frame img{width:100%;display:block}
-.frame .cam{font-size:34px}
-.read{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px;margin-bottom:12px}
-.read h3{font-family:'Barlow Condensed';font-weight:800;font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:var(--chart);margin-bottom:5px}
-.read p{font-size:14px;line-height:1.5;white-space:pre-wrap}
-/* learn */
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.gcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer}
-.gcard .lure-art{width:100%;height:64px;margin-bottom:8px}
-.gname{font-family:'Barlow Condensed';font-weight:800;font-size:16px;text-transform:uppercase;line-height:1.05}
-.badge{display:inline-block;margin-top:5px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:600;color:#15230a;background:var(--chart);border-radius:4px;padding:2px 6px}
-.badge.mid{background:var(--rust);color:var(--bone)}
-.guide-head{display:flex;gap:12px;align-items:center;margin-bottom:8px}
-.guide-head .lure-art{width:110px;height:72px}
-.back{background:none;border:none;color:var(--chart);font-family:'Barlow Condensed';font-weight:600;letter-spacing:.14em;text-transform:uppercase;font-size:12px;cursor:pointer;padding:0 0 12px}
-.best{background:var(--pool2);border-left:3px solid var(--chart);border-radius:0 8px 8px 0;padding:9px 12px;font-size:13px;color:var(--bone);margin:10px 0}
-.what{font-size:14px;line-height:1.5;color:var(--dim)}
-.learn-sub{color:var(--dim);font-size:13px;margin-bottom:12px;line-height:1.4}
-.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;background:rgba(13,33,28,.96);border-top:1px solid var(--line);backdrop-filter:blur(6px)}
-.tabs-inner{display:flex;width:100%;max-width:560px}
-.tab{flex:1;padding:12px 0 16px;background:none;border:none;color:var(--dim);cursor:pointer;font-family:'Barlow Condensed';font-weight:600;letter-spacing:.1em;text-transform:uppercase;font-size:12px}
-.tab.on{color:var(--chart)}
-.tab .bar{width:28px;height:3px;background:transparent;margin:5px auto 0;border-radius:2px}
-.tab.on .bar{background:var(--chart)}
-`;
-
-// ---------- small components ----------
-const Loading = ({ msg }) => (<div className="loading"><div className="bobber" /><span>{msg}</span></div>);
-
-const Sect = ({ ico, title, items, warn }) => !items?.length ? null : (
-  <div className={`sect${warn ? " warn" : ""}`}>
-    <div className="sect-h"><span>{ico}</span>{title}</div>
-    <ul>{items.map((s, i) => <li key={i}>{s}</li>)}</ul>
-  </div>
-);
-
-function ScoreDial({ score, window: win, summary }) {
-  const s = Math.max(1, Math.min(100, Number(score) || 0));
-  const color = s >= 70 ? "#cfe84a" : s >= 40 ? "#e8c84a" : "#d1704a";
-  const r = 26, c = 2 * Math.PI * r;
-  return (
-    <div className="score-strip">
-      <div className="dial">
-        <svg width="64" height="64">
-          <circle cx="32" cy="32" r={r} stroke="#25473d" strokeWidth="6" fill="none" />
-          <circle cx="32" cy="32" r={r} stroke={color} strokeWidth="6" fill="none"
-            strokeDasharray={c} strokeDashoffset={c * (1 - s / 100)} strokeLinecap="round" />
-        </svg>
-        <div className="num" style={{ color }}>{s}</div>
-      </div>
-      <div className="score-txt">
-        <div className="score-lab">Bite score</div>
-        {win && <div className="score-win">{win}</div>}
-        {summary && <div className="score-sum">{summary}</div>}
-      </div>
-    </div>
-  );
+function save(){if(st.opts.length&&(!st.picks||st.edited||st.kept))st.hist=[{s:st.s,opts:st.opts},...st.hist].slice(0,10)}
+function generate(){
+  st.kept=true;save();
+  // Skip any wording that's still in the recent list.
+  const seen=new Set(st.hist.flatMap(h=>h.opts));
+  for(let i=0;i<30;i++){starters();if(new Set(st.opts).size===3&&!st.opts.some(t=>seen.has(t)))break}
+  st.kept=true;paint(st.t<0?"Three new texts. Click again for more.":`Style: ${T[st.t][0].toLowerCase()}. It stays on until you click it again.`);
 }
-
-function LureCard({ tag, data, backup, startOpen }) {
-  const [open, setOpen] = useState(!!startOpen);
-  if (!data || !data.lure) return null;
-  return (
-    <div className={`lure${backup ? " backup" : ""}${open ? " open" : ""}`} onClick={() => setOpen(!open)}>
-      <div className="lure-top">
-        <div className="lure-art"><LureArt type={data.type} /></div>
-        <div className="lure-info">
-          <div className="lure-tag">{tag}</div>
-          <div className="lure-name">{data.lure}</div>
-          <div className="lure-spec">{data.spec}</div>
-          {data.why && <div className="lure-why">{data.why}</div>}
-        </div>
-      </div>
-      {open && (
-        <div className="detail" onClick={(e) => e.stopPropagation()}>
-          <Sect ico="🎯" title="Where to throw" items={data.where} />
-          <Sect ico="🎣" title="Rod & hookset" items={data.rod} />
-          <Sect ico="🔄" title="Retrieve" items={data.retrieve} />
-          <Sect ico="💡" title="Tips" items={data.tips} />
-        </div>
-      )}
-      <div className="tapme">{open ? "Tap to close" : "Tap for the breakdown"} <span className="chev">▾</span></div>
-    </div>
-  );
+function restore(i){const h=st.hist.splice(i,1)[0];if(!h)return;Object.assign(st,{s:h.s,opts:h.opts,picks:null,edited:false});paint("Earlier texts restored.")}
+function counts(t){const u=/[^\x00-\x7f]/.test(t),n=t.length,one=u?70:160,p=n<=one?1:Math.ceil(n/(u?67:153));return `${n} characters, about ${p} SMS ${p===1?"part":"parts"}`}
+function paint(note=st.note){
+  st.note=note;const x=S[st.s],o=O[obj()],c=cur(),l=our(),d=daily(),max=Math.max(l,c,TRUCK);
+  $("list").querySelectorAll("button").forEach((b,i)=>b.setAttribute("aria-pressed",i===st.s));
+  $("styles").querySelectorAll("button").forEach((b,i)=>{b.setAttribute("aria-pressed",i===st.t);b.disabled=!!busy});
+  $("need").hidden=x.n!=="Missing information";$("addbox").hidden=x.n!=="Add a bundle";$("whybox").hidden=x.n!=="Keep a lead warm";
+  $("srcbox").hidden=!(x.n==="First touch"||o&&/Who is|didn't request/.test(o[0]));$("pd").hidden=!isAuto();
+  $("bars").innerHTML=[["They have now",c,"var(--red)"],["A new F-150",TRUCK,"#c9933a"],["We quoted",l,"light-dark(#1a5a3b,#7fc79d)"]].map(([n,v,k])=>`<div><span>${n}</span><i style="--w:${v/max*100}%;--b:${k}"></i><b>${v?(n==="A new F-150"?"~":"")+usd(v):"Not sure"}</b></div>`).join("");
+  $("gapsay").textContent=!c?"Find out their limit to show the gap.":l<=c?"Our limit isn't higher than theirs, so sell on something else.":short(c)?`Total that truck and they'd owe ${usd(short(c))} themselves.`:`They'd go from ${usd(c)} to ${usd(l)}.`;
+  $("daily").textContent=d>0?`That's $${d.toFixed(2)} more a day.`:d<0?`We're $${(-d*30).toFixed(2)} less a month.`:"Fill in both to get the extra cost per day, like in the objection script.";
+  $("cname").textContent=(o?`"${o[0]}"`:x.n)+":";$("coach").textContent=o?o[2]:x.why;$("note").textContent=easy()?(st.edited?note:"Copy it and send, or click again for a different one."):note;
+  $("gen").textContent=easy()?"Get a new text":"Generate 3 texts";$("sit").value=st.s;$("objsel").value=obj()<0?"none":obj();
+  $("back").disabled=!st.hist.length||!!busy;$("back").style.opacity=$("back").disabled?.45:1;
+  $("opts").replaceChildren(...st.opts.map((t,i)=>{
+    const o=document.createElement("div"),a=document.createElement("textarea"),r=document.createElement("div"),c=document.createElement("span"),b=document.createElement("button");
+    o.className="o";a.id="opt"+i;a.setAttribute("aria-label",`Text option ${i+1}, editable`);a.value=t;c.textContent=counts(t);b.textContent="Copy";
+    a.oninput=()=>{st.opts[i]=a.value;st.edited=true;c.textContent=counts(a.value)};
+    b.onclick=async()=>{try{await navigator.clipboard.writeText(a.value);b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1800)}catch{a.focus();a.select();c.textContent="Selected. Press Ctrl+C or Cmd+C to copy."}};
+    r.append(c,b);o.append(a,r);return o}));
+  const flat=st.hist.flatMap((h,i)=>h.opts.map(t=>[t,i])).slice(0,6);
+  $("recent").replaceChildren(...flat.map(([t,i])=>{const b=document.createElement("button");b.textContent=t;b.title="Bring this set back";b.onclick=()=>busy||restore(i);return b}));
+  if(!flat.length)$("recent").textContent="Texts you've already generated will show here.";
 }
-
-const ChipRow = ({ options, value, onChange }) => (
-  <div className="chips">
-    {options.map((o) => (
-      <button key={o} className={`chip${value === o ? " on" : ""}`} onClick={() => onChange(o)}>{o}</button>
-    ))}
-  </div>
-);
-
-// ---------- main ----------
-export default function App() {
-  const [tab, setTab] = useState("plan");
-
-  // shared conditions
-  const [species, setSpecies] = useState("Snakehead");
-  const [sky, setSky] = useState("Partly Cloudy");
-  const [wind, setWind] = useState("Light Breeze");
-  const [water, setWater] = useState("Stained");
-
-  // plan
-  const [location, setLocation] = useState("");
-  const [when, setWhen] = useState("");
-  const [temp, setTemp] = useState("");
-  const [notes, setNotes] = useState("");
-  const [plan, setPlan] = useState(null);
-  const [planRaw, setPlanRaw] = useState("");
-  const [planBusy, setPlanBusy] = useState(false);
-  const [planErr, setPlanErr] = useState("");
-
-  // scan
-  const [preview, setPreview] = useState(null);
-  const [b64, setB64] = useState(null);
-  const [scanContext, setScanContext] = useState("");
-  const [scan, setScan] = useState(null);
-  const [scanRaw, setScanRaw] = useState("");
-  const [scanBusy, setScanBusy] = useState(false);
-  const [scanErr, setScanErr] = useState("");
-  const fileRef = useRef(null);
-
-  // learn
-  const [guide, setGuide] = useState(null);
-
-  // fix
-  const [symptom, setSymptom] = useState(SYMPTOMS[0]);
-  const [throwing, setThrowing] = useState("");
-  const [fixNotes, setFixNotes] = useState("");
-  const [fix, setFix] = useState(null);
-  const [fixRaw, setFixRaw] = useState("");
-  const [fixBusy, setFixBusy] = useState(false);
-  const [fixErr, setFixErr] = useState("");
-
-  useEffect(() => {
-    const d = new Date();
-    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-    setWhen(d.toISOString().slice(0, 16));
-  }, []);
-
-  const runPlan = async () => {
-    setPlanBusy(true); setPlanErr(""); setPlan(null); setPlanRaw("");
-    try {
-      const { json, raw } = await fetchGamePlan({
-        location: location.trim(),
-        when: when ? new Date(when).toLocaleString() : new Date().toLocaleString(),
-        species, sky, wind, water, temp: temp.trim(), notes: notes.trim(),
-      });
-      if (json) setPlan(json); else if (raw) setPlanRaw(raw);
-      else setPlanErr("Empty response. Hit the button again.");
-    } catch (e) { setPlanErr(`Couldn't build the plan: ${e.message || e}. Try again.`); }
-    finally { setPlanBusy(false); }
-  };
-
-  const onPhoto = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setScan(null); setScanErr(""); setScanRaw(""); setB64(null);
-    setPreview(URL.createObjectURL(file));
-    try { setB64(await resizeImage(file)); }
-    catch { setScanErr("Couldn't read that photo. Try another one."); }
-    e.target.value = "";
-  };
-
-  const runScan = async () => {
-    if (!b64) { setScanErr("Take or choose a photo first."); return; }
-    setScanBusy(true); setScanErr(""); setScan(null); setScanRaw("");
-    try {
-      const { json, raw } = await fetchScan({ base64: b64, species, context: scanContext.trim() });
-      if (json) setScan(json); else if (raw) setScanRaw(raw);
-      else setScanErr("Empty response. Hit scan again.");
-    } catch (e) { setScanErr(`Scan failed: ${e.message || e}. Try again.`); }
-    finally { setScanBusy(false); }
-  };
-
-  const runFix = async () => {
-    setFixBusy(true); setFixErr(""); setFix(null); setFixRaw("");
-    try {
-      const { json, raw } = await fetchFix({
-        symptom, throwing: throwing.trim(), species, water, sky, notes: fixNotes.trim(),
-      });
-      if (json) setFix(json); else if (raw) setFixRaw(raw);
-      else setFixErr("Empty response. Try again.");
-    } catch (e) { setFixErr(`Couldn't diagnose: ${e.message || e}. Try again.`); }
-    finally { setFixBusy(false); }
-  };
-
-  const g = guide ? SCHOOL.find((x) => x.id === guide) : null;
-
-  return (
-    <>
-      <style>{css}</style>
-      <div className="app">
-        <div className="masthead">
-          <div>
-            <div className="eyebrow">Your AI fishing guide</div>
-            <h1>What to <em>Throw</em></h1>
-          </div>
-        </div>
-
-        {/* ---------- GAME PLAN ---------- */}
-        {tab === "plan" && (
-          <div className="pad">
-            <div className="field">
-              <label>Location (optional)</label>
-              <input type="text" placeholder="e.g. tidal creek, farm pond, reservoir"
-                value={location} onChange={(e) => setLocation(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>Trip date & time</label>
-              <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-            </div>
-            <div className="field"><label>Target</label><ChipRow options={SPECIES} value={species} onChange={setSpecies} /></div>
-            <div className="field"><label>Sky</label><ChipRow options={SKIES} value={sky} onChange={setSky} /></div>
-            <div className="field"><label>Wind</label><ChipRow options={WINDS} value={wind} onChange={setWind} /></div>
-            <div className="field"><label>Water clarity</label><ChipRow options={WATERS} value={water} onChange={setWater} /></div>
-            <div className="row2">
-              <div className="field">
-                <label>Air temp °F</label>
-                <input type="number" placeholder="75" value={temp} onChange={(e) => setTemp(e.target.value)} />
-              </div>
-              <div className="field">
-                <label>Notes</label>
-                <input type="text" placeholder="pads, kayak..." value={notes} onChange={(e) => setNotes(e.target.value)} />
-              </div>
-            </div>
-            <button className="go" onClick={runPlan} disabled={planBusy}>
-              {planBusy ? "Reading the water..." : "Build my game plan"}
-            </button>
-
-            {planErr && <div className="err">{planErr}</div>}
-            {planBusy && <Loading msg="Scoring the bite and matching lures..." />}
-            {planRaw && !plan && <div className="read" style={{ marginTop: 16 }}><h3>Game plan</h3><p>{planRaw}</p></div>}
-
-            {plan && (
-              <div style={{ marginTop: 14 }}>
-                <ScoreDial score={plan.score} window={plan.window} summary={plan.summary} />
-                <LureCard tag="Tie this on" data={plan.primary} />
-                <LureCard tag="Backup" data={plan.backup} backup />
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ---------- PHOTO SCAN ---------- */}
-        {tab === "scan" && (
-          <div className="pad">
-            <input ref={fileRef} type="file" accept="image/*" capture="environment"
-              style={{ display: "none" }} onChange={onPhoto} />
-            <div className="frame" onClick={() => fileRef.current?.click()}>
-              {preview ? <img src={preview} alt="Your photo" /> : (
-                <>
-                  <div className="cam">📷</div>
-                  <div>Tap to take or choose a photo</div>
-                  <div style={{ fontSize: 12 }}>Water, cover, a catch, or your tackle</div>
-                </>
-              )}
-            </div>
-            <div className="field"><label>Target</label><ChipRow options={SPECIES} value={species} onChange={setSpecies} /></div>
-            <div className="field">
-              <label>Anything I should know? (optional)</label>
-              <input type="text" placeholder="e.g. 2ft deep, fish blowing up but not eating"
-                value={scanContext} onChange={(e) => setScanContext(e.target.value)} />
-            </div>
-            <button className="go" onClick={runScan} disabled={scanBusy || !b64}>
-              {scanBusy ? "Scanning..." : "Scan & tell me what to do"}
-            </button>
-            {preview && !scanBusy && (
-              <button className="go alt" style={{ marginTop: 10 }} onClick={() => fileRef.current?.click()}>Retake photo</button>
-            )}
-
-            {scanErr && <div className="err">{scanErr}</div>}
-            {scanBusy && <Loading msg="Reading the scene..." />}
-            {scanRaw && !scan && <div className="read" style={{ marginTop: 16 }}><h3>What to do</h3><p>{scanRaw}</p></div>}
-
-            {scan && (
-              <div style={{ marginTop: 14 }}>
-                {scan.read && <div className="read"><h3>What I'm seeing</h3><p>{scan.read}</p></div>}
-                <LureCard tag="Tie this on" data={scan.primary} startOpen />
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ---------- LURE SCHOOL ---------- */}
-        {tab === "learn" && (
-          <div className="pad">
-            {!g && (
-              <>
-                <div className="learn-sub">Every lure that matters for bass and snakehead — what it is, exact gear, and how to fish it the right way. No internet needed, works on the bank.</div>
-                <div className="grid">
-                  {SCHOOL.map((s) => (
-                    <div className="gcard" key={s.id} onClick={() => setGuide(s.id)}>
-                      <div className="lure-art"><LureArt type={s.type} /></div>
-                      <div className="gname">{s.name}</div>
-                      <span className={`badge${s.diff.includes("Inter") ? " mid" : ""}`}>{s.diff}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-            {g && (
-              <>
-                <button className="back" onClick={() => setGuide(null)}>← All lures</button>
-                <div className="guide-head">
-                  <div className="lure-art"><LureArt type={g.type} /></div>
-                  <div>
-                    <div className="lure-name" style={{ fontSize: 24 }}>{g.name}</div>
-                    <span className={`badge${g.diff.includes("Inter") ? " mid" : ""}`}>{g.diff}</span>
-                  </div>
-                </div>
-                <div className="best">{g.best}</div>
-                <p className="what">{g.what}</p>
-                <Sect ico="🧰" title="Gear & rigging" items={g.gear} />
-                <Sect ico="🔄" title="How to fish it" items={g.steps} />
-                <Sect ico="⚠️" title="Why you're not catching" items={g.mistakes} warn />
-                <Sect ico="💡" title="Pro tips" items={g.tips} />
-              </>
-            )}
-          </div>
-        )}
-
-        {/* ---------- FIX MY BITE ---------- */}
-        {tab === "fix" && (
-          <div className="pad">
-            <div className="learn-sub">Not catching? Tell me what's happening and I'll diagnose it like a guide standing next to you.</div>
-            <div className="field"><label>What's going wrong?</label><ChipRow options={SYMPTOMS} value={symptom} onChange={setSymptom} /></div>
-            <div className="field">
-              <label>What are you throwing?</label>
-              <input type="text" placeholder="e.g. white chatterbait, black frog"
-                value={throwing} onChange={(e) => setThrowing(e.target.value)} />
-            </div>
-            <div className="field"><label>Target</label><ChipRow options={SPECIES} value={species} onChange={setSpecies} /></div>
-            <div className="field"><label>Water clarity</label><ChipRow options={WATERS} value={water} onChange={setWater} /></div>
-            <div className="field"><label>Sky</label><ChipRow options={SKIES} value={sky} onChange={setSky} /></div>
-            <div className="field">
-              <label>Details (optional)</label>
-              <input type="text" placeholder="e.g. fishing 3 hours, saw two follows"
-                value={fixNotes} onChange={(e) => setFixNotes(e.target.value)} />
-            </div>
-            <button className="go" onClick={runFix} disabled={fixBusy}>
-              {fixBusy ? "Diagnosing..." : "Fix my bite"}
-            </button>
-
-            {fixErr && <div className="err">{fixErr}</div>}
-            {fixBusy && <Loading msg="Working out what the fish are telling you..." />}
-            {fixRaw && !fix && <div className="read" style={{ marginTop: 16 }}><h3>Diagnosis</h3><p>{fixRaw}</p></div>}
-
-            {fix && (
-              <div style={{ marginTop: 14 }}>
-                {fix.diagnosis && <div className="read"><h3>Diagnosis</h3><p>{fix.diagnosis}</p></div>}
-                <Sect ico="🔍" title="Likely causes" items={fix.causes} warn />
-                <Sect ico="✅" title="Try this, in order" items={fix.fixes} />
-                {fix.switch?.lure && (
-                  <div style={{ marginTop: 14 }}>
-                    <LureCard tag="If that fails, switch to" data={fix.switch} />
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="tabs">
-          <div className="tabs-inner">
-            <button className={`tab${tab === "plan" ? " on" : ""}`} onClick={() => setTab("plan")}>Game Plan<div className="bar" /></button>
-            <button className={`tab${tab === "scan" ? " on" : ""}`} onClick={() => setTab("scan")}>Scan<div className="bar" /></button>
-            <button className={`tab${tab === "learn" ? " on" : ""}`} onClick={() => { setTab("learn"); setGuide(null); }}>Lure School<div className="bar" /></button>
-            <button className={`tab${tab === "fix" ? " on" : ""}`} onClick={() => setTab("fix")}>Fix My Bite<div className="bar" /></button>
-          </div>
-        </div>
-      </div>
-    </>
-  );
+// Simple view shows only the basics. Going back to it clears the extra details so they can't slip into the next customer's text.
+function setMode(simple,first){
+  document.body.classList.toggle("simple",simple);store("fu-mode",simple?"simple":"full");
+  $("mode").textContent=simple?"More options":"Simple view";
+  $("intro").textContent=simple?"Put in the name, pick what's going on, and send it.":"Built on our training scripts. Pick the situation, add what they told you, and get three new texts every click.";
+  if(simple){
+    ["carrier","details","now","new"].forEach(i=>$(i).value="");$("cur").value="0";$("our").value="300000";$("src").value="";
+    ["f150","allofit","stop",...EXTRA.map((_,i)=>"ex"+i),...PAIN.map((_,i)=>"pain"+i)].forEach(i=>$(i).checked=false);st.t=-1;
+  }
+  if(!first){save();starters();paint(START)}
 }
+const START="Starter texts. Fill in what you know, and click Generate for three more.";
+function changed(){
+  store("fu-rep",val("rep"));store("fu-agency",val("agency"));
+  if(busy)return;
+  if(st.picks&&!st.edited){if(obj()!==st.picks[0].o)starters();else st.opts=st.picks.map(build);paint()}
+  else paint("Your edits were kept. Click Generate to use your changes.");
+}
+$("list").onclick=e=>{const b=e.target.closest("button");if(!b)return;busy?.abort();busy=null;save();st.s=+b.dataset.i;st.kept=false;
+  if(S[st.s].n==="Add a bundle")$("add").value=$("line").value==="auto"?"home":"auto";
+  starters();paint(START)};
+const texts=["cust","rep","agency","carrier","details","now","new"],picks=["line","src","why2","add","cur","our","f150","allofit","objnone",...O.map((_,i)=>"obj"+i),...ITEMS.map((_,i)=>"item"+i),...EXTRA.map((_,i)=>"ex"+i),...PAIN.map((_,i)=>"pain"+i)];
+texts.forEach(i=>$(i).addEventListener("input",changed));picks.forEach(i=>$(i).addEventListener("change",changed));
+$("stop").addEventListener("change",()=>{const y=$("stop").checked;st.opts=st.opts.map(t=>t.endsWith(STOP)?(y?t:t.slice(0,-STOP.length)):y?t+STOP:t);if(!busy)paint()});
+$("mode").onclick=()=>setMode(!easy());
+$("sit").onchange=()=>$("list").children[+$("sit").value].click();
+$("objsel").onchange=()=>{const e=$("obj"+$("objsel").value);e.checked=true;changed()};
+$("gen").onclick=()=>generate();$("back").onclick=()=>restore(0);
+$("styles").onclick=e=>{const b=e.target.closest("button");if(!b||busy)return;const i=+b.dataset.i;if(st.t===i){st.t=-1;return paint("Style turned off. Click Generate for new texts.")}st.t=i;generate()};
+const ids=[...texts,...picks,"stop"],box=e=>/checkbox|radio/.test(e.type);
+$("rep").value=store("fu-rep");$("agency").value=store("fu-agency");setMode(store("fu-mode")!=="full",true);starters();paint(START);
+}
+</script>
+</body></html>
